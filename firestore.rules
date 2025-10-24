@@ -1,0 +1,71 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Function to check if user is an admin
+    function isAdmin() {
+      return request.auth != null &&
+             get(/databases/$(database)/documents/users/$(request.auth.uid)).data.role == 'admin';
+    }
+
+    // Users collection
+    match /users/{userId} {
+      allow read: if isAdmin() || (request.auth != null && request.auth.uid == userId);
+      allow write: if request.auth != null && request.auth.uid == userId;
+
+      // Appointment history subcollection
+      match /appointment_history/{historyId} {
+        allow read: if isAdmin() || (request.auth != null && request.auth.uid == userId);
+        allow create: if isAdmin() || (request.auth != null && request.auth.uid == userId);
+        allow update, delete: if isAdmin();
+      }
+    }
+
+    // Appointments collection
+    match /appointments/{appointmentId} {
+      allow read: if request.auth != null;
+      allow create: if request.auth != null && request.auth.uid == request.resource.data.userId;
+      allow update: if isAdmin() || (request.auth != null && request.auth.uid == request.resource.data.userId);
+      allow delete: if isAdmin();
+    }
+
+    // Feedback collection
+    match /feedback/{feedbackId} {
+      allow read: if isAdmin() || (request.auth != null && resource.data.userId == request.auth.uid);
+      allow create: if request.auth != null && request.resource.data.userId == request.auth.uid;
+      allow update, delete: if isAdmin() || (request.auth != null && resource.data.userId == request.auth.uid);
+    }
+
+    // Surveys collection
+    match /surveys/{surveyId} {
+      allow read: if true;
+      allow write: if request.auth != null;
+    }
+
+    // Contact messages collection
+    match /contact_messages/{userID} {
+      allow read: if true;
+      allow write: if true;
+    }
+    
+    // Resources collection - UPDATED
+    match /resources/{resourceId} {
+      // Allow read if user owns the linked appointment or is admin
+      allow read: if isAdmin() || 
+                    (request.auth != null && 
+                     resource.data.appointmentId != null && 
+                     exists(/databases/$(database)/documents/appointments/$(resource.data.appointmentId)) &&
+                     get(/databases/$(database)/documents/appointments/$(resource.data.appointmentId)).data.userId == request.auth.uid);
+      allow create: if isAdmin();
+      allow update: if isAdmin();
+      allow delete: if isAdmin();
+    }
+
+    // Doctors collection
+    match /doctors/{doctorId} {
+      allow read: if request.auth != null;
+      allow create: if isAdmin();
+      allow update: if isAdmin();
+      allow delete: if isAdmin();
+    }
+  }
+}
